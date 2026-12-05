@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Python / Django
+backend/.venv/
+backend/db.sqlite3
+**/__pycache__/
+*.py[cod]
+*.sqlite3
+
+# Flutter / Dart
+mobile/build/
+mobile/.dart_tool/
+mobile/.packages
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/macos/Pods/
+mobile/macos/.symlinks/
