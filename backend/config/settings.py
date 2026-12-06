@@ -1,4 +1,5 @@
 from datetime import timedelta
+import importlib.util
 import os
 from pathlib import Path
 
@@ -34,6 +35,11 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    *(
+        ["whitenoise.middleware.WhiteNoiseMiddleware"]
+        if importlib.util.find_spec("whitenoise")
+        else []
+    ),
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -83,6 +89,15 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "http://95.85.127.251:8092,http://owadan.com.tm:8092,http://172.16.123.105:8092",
+    ).split(",")
+    if o.strip()
+]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS (open for local mobile development; restrict in production)
