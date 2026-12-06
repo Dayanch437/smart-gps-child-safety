@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
@@ -30,10 +33,11 @@ class _ChildPairScreenState extends State<ChildPairScreen> {
     super.dispose();
   }
 
-  Future<void> _pair() async {
-    final code = _codeCtrl.text.trim();
-    if (code.length != 6) {
-      setState(() => _error = 'Please enter a 6-digit code / 6 belgili kod giriziň');
+  Future<void> _pairWithCode(String code, {String? serverUrl}) async {
+    final trimmed = code.trim();
+    if (trimmed.length != 6) {
+      setState(
+          () => _error = 'Please enter a 6-digit code / 6 belgili kod giriziň');
       return;
     }
     setState(() {
@@ -41,13 +45,44 @@ class _ChildPairScreenState extends State<ChildPairScreen> {
       _error = null;
     });
     try {
-      await widget.api.pairChildDevice(code);
+      if (serverUrl != null && serverUrl.trim().isNotEmpty) {
+        await widget.api.storage.setBaseUrl(serverUrl.trim());
+      }
+      await widget.api.pairChildDevice(trimmed);
       if (mounted) widget.onPaired();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _openQrScanner(AppStrings s) async {
+    final scanned = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _QrScannerPage(title: s.scanQr),
+      ),
+    );
+    if (scanned == null || scanned.trim().isEmpty) return;
+
+    String code = scanned.trim();
+    String? serverUrl;
+    try {
+      final decoded = jsonDecode(code);
+      if (decoded is Map<String, dynamic>) {
+        code = (decoded['code'] ?? '').toString().trim();
+        final url = decoded['url']?.toString().trim();
+        if (url != null && url.isNotEmpty) {
+          serverUrl = url;
+        }
+      }
+    } catch (_) {
+      // Plain 6-digit string QR code
+    }
+
+    _codeCtrl.text = code;
+    await _pairWithCode(code, serverUrl: serverUrl);
   }
 
   @override
@@ -57,57 +92,114 @@ class _ChildPairScreenState extends State<ChildPairScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(s.childMode)),
       body: SafeArea(
-        child: Padding(
+        child: ListView(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 24),
-              const Icon(Icons.qr_code_2, size: 72, color: Color(0xFF059669)),
-              const SizedBox(height: 16),
-              Text(
-                s.enterPairingCode,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
+          children: [
+            const SizedBox(height: 16),
+            const Icon(Icons.qr_code_scanner, size: 76, color: Color(0xFF059669)),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _loading ? null : () => _openQrScanner(s),
+              icon: const Icon(Icons.qr_code_scanner, size: 24),
+              label: Text(
+                s.scanQr,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _codeCtrl,
-                maxLength: 6,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 28,
-                  letterSpacing: 8,
-                  fontWeight: FontWeight.bold,
-                ),
-                decoration: InputDecoration(
-                  hintText: '123456',
-                  labelText: s.pairingCode,
-                  border: const OutlineInputBorder(),
-                ),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                backgroundColor: const Color(0xFF059669),
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                const Expanded(child: Divider()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    s.orEnterCode,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
+                const Expanded(child: Divider()),
               ],
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _loading ? null : _pair,
-                icon: const Icon(Icons.link),
-                label: Text(s.pairDevice),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  backgroundColor: const Color(0xFF059669),
-                ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _codeCtrl,
+              maxLength: 6,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 28,
+                letterSpacing: 8,
+                fontWeight: FontWeight.bold,
+              ),
+              decoration: InputDecoration(
+                hintText: '123456',
+                labelText: s.pairingCode,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
-          ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _loading ? null : () => _pairWithCode(_codeCtrl.text),
+              icon: const Icon(Icons.link),
+              label: _loading
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(s.pairDevice),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _QrScannerPage extends StatefulWidget {
+  final String title;
+
+  const _QrScannerPage({required this.title});
+
+  @override
+  State<_QrScannerPage> createState() => _QrScannerPageState();
+}
+
+class _QrScannerPageState extends State<_QrScannerPage> {
+  bool _handled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_handled) return;
+          for (final barcode in capture.barcodes) {
+            final value = barcode.rawValue;
+            if (value != null && value.trim().isNotEmpty) {
+              _handled = true;
+              Navigator.pop(context, value);
+              break;
+            }
+          }
+        },
       ),
     );
   }

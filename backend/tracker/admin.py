@@ -3,6 +3,11 @@ from django.contrib.auth.admin import UserAdmin
 
 from .models import Alert, ChildProfile, LocationLog, ParentUser, SafeZone
 
+admin.site.site_header = "Akylly GPS — Child Safety Admin"
+admin.site.site_title = "Akylly GPS Admin"
+admin.site.index_title = "Smart GPS Child Safety & Location Tracker"
+admin.site.site_url = "/"
+
 
 @admin.register(ParentUser)
 class ParentUserAdmin(UserAdmin):

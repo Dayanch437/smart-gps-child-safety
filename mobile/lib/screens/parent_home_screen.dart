@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../l10n/app_strings.dart';
@@ -45,6 +46,11 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
   List<AlertItem> _alerts = [];
 
   final MapController _liveMapController = MapController();
+  bool _satelliteMode = false;
+  double _currentZoom = 15.0;
+  AlertItem? _focusedAlert;
+  LatLng? _pressedPoint;
+  List<Map<String, dynamic>> _mapNotes = [];
   WebSocketChannel? _wsChannel;
   StreamSubscription? _wsSub;
 
@@ -182,6 +188,9 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
           _safeZones = zones;
           _history = history;
           _alerts = alerts;
+          _mapNotes = selectedId != null
+              ? widget.storage.loadMapNotes(selectedId)
+              : [];
         });
       }
     } catch (e) {
@@ -200,6 +209,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
         setState(() {
           _safeZones = zones;
           _history = history;
+          _mapNotes = widget.storage.loadMapNotes(childId);
         });
       }
     } catch (_) {}
@@ -324,6 +334,194 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     if (created == true) {
       await _selectChild(child.id);
     }
+  }
+
+  Future<void> _showLocationPressedSheet(AppStrings s, LatLng point) async {
+    setState(() => _pressedPoint = point);
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.selectedLocation,
+              style: Theme.of(ctx)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Lat: ${point.latitude.toStringAsFixed(5)}, Lng: ${point.longitude.toStringAsFixed(5)}',
+              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showAddLocationNoteDialog(s, point);
+              },
+              icon: const Icon(Icons.sticky_note_2_outlined),
+              label: Text(s.addLocationNote),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showAddSafeZoneDialog(s, point);
+              },
+              icon: const Icon(Icons.radar),
+              label: Text(s.addSafeZone),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(() => _pressedPoint = null);
+  }
+
+  Future<void> _showAddLocationNoteDialog(AppStrings s, LatLng point) async {
+    final child = _selectedChild;
+    if (child == null) return;
+    final noteCtrl = TextEditingController();
+
+    final savedNote = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.addLocationNote),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: noteCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: s.locationNoteHint,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, noteCtrl.text.trim()),
+            child: Text(s.save),
+          ),
+        ],
+      ),
+    );
+
+    if (savedNote != null && savedNote.isNotEmpty) {
+      final updated = [
+        ..._mapNotes,
+        {
+          'id': DateTime.now().millisecondsSinceEpoch.toString(),
+          'note': savedNote,
+          'lat': point.latitude,
+          'lng': point.longitude,
+        },
+      ];
+      await widget.storage.saveMapNotes(child.id, updated);
+      if (mounted) setState(() => _mapNotes = updated);
+    }
+  }
+
+  void _showNoteDetailsDialog(AppStrings s, Map<String, dynamic> item) {
+    final child = _selectedChild;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.sticky_note_2, color: Colors.amber, size: 36),
+        title: Text(item['note'] as String? ?? ''),
+        content: Text(
+          'Lat: ${(item['lat'] as num).toStringAsFixed(5)}\n'
+          'Lng: ${(item['lng'] as num).toStringAsFixed(5)}',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+          if (child != null)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final updated = _mapNotes
+                    .where((n) => n['id'] != item['id'])
+                    .toList();
+                await widget.storage.saveMapNotes(child.id, updated);
+                if (mounted) setState(() => _mapNotes = updated);
+              },
+              child: Text(s.delete, style: const TextStyle(color: Colors.red)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showChildQrDialog(AppStrings s, ChildProfile child) {
+    final payload = jsonEncode({
+      'code': child.pairingCode,
+      'url': widget.storage.baseUrl,
+    });
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${child.name} — ${s.showQr}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 220,
+              height: 220,
+              child: QrImageView(
+                data: payload,
+                version: QrVersions.auto,
+                backgroundColor: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              child.pairingCode,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 6,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              s.qrPairingHint,
+              textAlign: TextAlign.center,
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -463,12 +661,17 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                 mapController: _liveMapController,
                 options: MapOptions(
                   initialCenter: center,
-                  initialZoom: 15,
-                  onTap: (_, latLng) => _showAddSafeZoneDialog(s, latLng),
+                  initialZoom: _currentZoom,
+                  onPositionChanged: (pos, _) {
+                    _currentZoom = pos.zoom;
+                  },
+                  onTap: (_, latLng) => _showLocationPressedSheet(s, latLng),
                 ),
                 children: [
                   TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    urlTemplate: _satelliteMode
+                        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'tm.diplom.gps.smart_gps_tracker',
                   ),
                   CircleLayer(
@@ -485,38 +688,166 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                         )
                         .toList(),
                   ),
-                  if (child.lastLatitude != null && child.lastLongitude != null)
-                    MarkerLayer(
-                      markers: [
+                  MarkerLayer(
+                    markers: [
+                      if (child.lastLatitude != null &&
+                          child.lastLongitude != null)
                         Marker(
                           point: center,
                           width: 90,
                           height: 64,
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.blue.shade700,
-                                  borderRadius: BorderRadius.circular(12),
+                          child: GestureDetector(
+                            onTap: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '${child.name}: ${center.latitude.toStringAsFixed(5)}, '
+                                    '${center.longitude.toStringAsFixed(5)} • '
+                                    '${child.lastSpeedKmh.toStringAsFixed(1)} km/h • '
+                                    '${child.batteryLevel ?? '--'}%',
+                                  ),
                                 ),
-                                child: Text(
-                                  child.name,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold),
+                              );
+                            },
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.blue.shade700,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    child.name,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold),
+                                  ),
                                 ),
-                              ),
-                              const Icon(Icons.location_pin,
-                                  color: Colors.red, size: 36),
-                            ],
+                                const Icon(Icons.location_pin,
+                                    color: Colors.red, size: 36),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      if (_pressedPoint != null)
+                        Marker(
+                          point: _pressedPoint!,
+                          width: 40,
+                          height: 40,
+                          child: const Icon(
+                            Icons.add_location_alt,
+                            color: Colors.indigo,
+                            size: 36,
+                          ),
+                        ),
+                      ..._mapNotes.map(
+                        (item) => Marker(
+                          point: LatLng(
+                            (item['lat'] as num).toDouble(),
+                            (item['lng'] as num).toDouble(),
+                          ),
+                          width: 130,
+                          height: 60,
+                          child: GestureDetector(
+                            onTap: () => _showNoteDetailsDialog(s, item),
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.shade800,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    item['note'] as String? ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Icon(Icons.push_pin,
+                                    color: Colors.amber.shade800, size: 24),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_focusedAlert != null &&
+                          _focusedAlert!.latitude != null &&
+                          _focusedAlert!.longitude != null)
+                        Marker(
+                          point: LatLng(_focusedAlert!.latitude!,
+                              _focusedAlert!.longitude!),
+                          width: 44,
+                          height: 44,
+                          child: const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.deepOrange,
+                            size: 38,
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
+              ),
+              // Floating map controls: Satellite toggle, Zoom +/-, Center on Child
+              Positioned(
+                right: 12,
+                top: 74,
+                child: Column(
+                  children: [
+                    FloatingActionButton.small(
+                      heroTag: 'map_layer',
+                      tooltip: _satelliteMode ? 'Street Map' : 'Satellite Map',
+                      onPressed: () =>
+                          setState(() => _satelliteMode = !_satelliteMode),
+                      child: Icon(
+                          _satelliteMode ? Icons.map : Icons.satellite_alt),
+                    ),
+                    const SizedBox(height: 8),
+                    FloatingActionButton.small(
+                      heroTag: 'map_zoom_in',
+                      tooltip: 'Zoom In',
+                      onPressed: () {
+                        final nextZoom = (_currentZoom + 1).clamp(3.0, 19.0);
+                        _liveMapController.move(
+                            _liveMapController.camera.center, nextZoom);
+                        _currentZoom = nextZoom;
+                      },
+                      child: const Icon(Icons.add),
+                    ),
+                    const SizedBox(height: 6),
+                    FloatingActionButton.small(
+                      heroTag: 'map_zoom_out',
+                      tooltip: 'Zoom Out',
+                      onPressed: () {
+                        final nextZoom = (_currentZoom - 1).clamp(3.0, 19.0);
+                        _liveMapController.move(
+                            _liveMapController.camera.center, nextZoom);
+                        _currentZoom = nextZoom;
+                      },
+                      child: const Icon(Icons.remove),
+                    ),
+                    const SizedBox(height: 8),
+                    FloatingActionButton.small(
+                      heroTag: 'map_center',
+                      tooltip: 'Center on Child',
+                      onPressed: () {
+                        _liveMapController.move(center, 16);
+                        _currentZoom = 16;
+                      },
+                      child: const Icon(Icons.my_location),
+                    ),
+                  ],
+                ),
               ),
               Positioned(
                 top: 8,
@@ -778,11 +1109,25 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                         ),
                       ),
                       subtitle: Text(a.messageFor(widget.lang)),
+                      trailing: (a.latitude != null && a.longitude != null)
+                          ? const Icon(Icons.place_outlined)
+                          : null,
                       onTap: () async {
                         if (!a.isRead) {
                           await widget.api.markAlertRead(a.id);
-                          await _loadAll();
                         }
+                        if (a.latitude != null && a.longitude != null) {
+                          setState(() {
+                            _focusedAlert = a;
+                            _tabIndex = 0;
+                            _currentZoom = 16;
+                          });
+                          try {
+                            _liveMapController.move(
+                                LatLng(a.latitude!, a.longitude!), 16);
+                          } catch (_) {}
+                        }
+                        await _loadAll();
                       },
                     );
                   },
@@ -811,12 +1156,24 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
                       '${s.pairingCode}: ${c.pairingCode} • '
                       '${c.isPaired ? s.paired : s.notPaired}',
                     ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
-                      onPressed: () async {
-                        await widget.api.deleteChild(c.id);
-                        await _loadAll();
-                      },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: s.showQr,
+                          icon: const Icon(Icons.qr_code_2,
+                              color: Color(0xFF2563EB)),
+                          onPressed: () => _showChildQrDialog(s, c),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              color: Colors.red),
+                          onPressed: () async {
+                            await widget.api.deleteChild(c.id);
+                            await _loadAll();
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 );

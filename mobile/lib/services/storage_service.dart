@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
@@ -73,5 +74,21 @@ class StorageService {
     await _prefs.remove(_kChildName);
     await _prefs.remove(_kParentName);
     await _prefs.remove(_kMode);
+  }
+
+  List<Map<String, dynamic>> loadMapNotes(int childId) {
+    final raw = _prefs.getString('map_notes_$childId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded.cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveMapNotes(
+      int childId, List<Map<String, dynamic>> notes) async {
+    await _prefs.setString('map_notes_$childId', jsonEncode(notes));
   }
 }

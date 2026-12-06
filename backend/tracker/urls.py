@@ -13,6 +13,8 @@ from .views import (
     ChildPairView,
     ChildRegenerateCodeView,
     ChildSOSView,
+    DashboardDataView,
+    DashboardSimulateView,
     DemoSimulateStepView,
     HealthCheckView,
     ParentProfileView,
@@ -56,6 +58,8 @@ urlpatterns = [
     path("alerts/", AlertListView.as_view(), name="alert-list"),
     path("alerts/<int:pk>/read/", AlertMarkReadView.as_view(), name="alert-mark-read"),
     path("alerts/read-all/", AlertMarkAllReadView.as_view(), name="alert-mark-all-read"),
-    # Demo Simulator
+    # Demo Simulator & Web Dashboard Data
     path("demo/simulate/<int:pk>/", DemoSimulateStepView.as_view(), name="demo-simulate"),
+    path("dashboard/data/", DashboardDataView.as_view(), name="dashboard-data"),
+    path("dashboard/simulate/<int:pk>/", DashboardSimulateView.as_view(), name="dashboard-simulate"),
 ]

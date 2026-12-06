@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
@@ -30,6 +32,7 @@ class ChildModeScreen extends StatefulWidget {
 
 class _ChildModeScreenState extends State<ChildModeScreen> {
   final Battery _battery = Battery();
+  final MapController _miniMapController = MapController();
   Timer? _locationTimer;
   Timer? _sosHoldTimer;
 
@@ -132,6 +135,9 @@ class _ChildModeScreenState extends State<ChildModeScreen> {
           _statusText =
               'GPS: ${pos.lat.toStringAsFixed(5)}, ${pos.lng.toStringAsFixed(5)}';
         });
+        try {
+          _miniMapController.move(LatLng(pos.lat, pos.lng), 16);
+        } catch (_) {}
       }
     } catch (e) {
       if (mounted) setState(() => _statusText = e.toString());
@@ -271,6 +277,59 @@ class _ChildModeScreenState extends State<ChildModeScreen> {
                             ),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Live Mini Map for Child Mode
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 180,
+                  child: Stack(
+                    children: [
+                      FlutterMap(
+                        mapController: _miniMapController,
+                        options: MapOptions(
+                          initialCenter: LatLng(_lastLat, _lastLng),
+                          initialZoom: 15,
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName:
+                                'tm.diplom.gps.smart_gps_tracker',
+                          ),
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: LatLng(_lastLat, _lastLng),
+                                width: 44,
+                                height: 44,
+                                child: const Icon(
+                                  Icons.my_location,
+                                  color: Color(0xFF059669),
+                                  size: 32,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: FloatingActionButton.small(
+                          heroTag: 'child_recenter',
+                          onPressed: () {
+                            _miniMapController.move(
+                                LatLng(_lastLat, _lastLng), 16);
+                          },
+                          child: const Icon(Icons.gps_fixed, size: 18),
+                        ),
                       ),
                     ],
                   ),

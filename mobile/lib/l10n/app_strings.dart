@@ -103,4 +103,20 @@ class AppStrings {
       ? '"Men gowy" habary iberildi!'
       : 'Safe check-in sent to parent!';
   String get unpair => isTk ? 'Birikmäni kes' : 'Unpair Device';
+
+  // QR Pairing
+  String get scanQr => isTk ? 'QR kody skanirle (Aňsat)' : 'Scan Parent QR Code';
+  String get showQr => isTk ? 'QR kody görkez' : 'Show QR Code';
+  String get qrPairingHint => isTk
+      ? 'Çaganyň telefony bilen şu QR kody skanirläň'
+      : 'Scan this QR code from the Child device to pair instantly';
+  String get orEnterCode => isTk ? 'ýa-da 6 belgili kody giriziň' : 'or enter 6-digit code manually';
+
+  // Map Location Notes / Annotations
+  String get selectedLocation => isTk ? 'Saýlanan ýer' : 'Selected Location';
+  String get addLocationNote => isTk ? 'Ýere bellik goý' : 'Annotate Location';
+  String get locationNoteHint => isTk
+      ? 'Bellik ýazyň (mys. Awtobus duralgasy, Öý)'
+      : 'Enter a note (e.g. Bus stop, Pickup point)';
+  String get delete => isTk ? 'Poz' : 'Delete';
 }

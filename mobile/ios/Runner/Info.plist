@@ -12,6 +12,8 @@
 	<string>GPS location is used to share your child's live safety position with parents.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Background GPS location keeps parents updated on child safety and Safe Zones.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Camera is used to scan the Parent QR code for instant device pairing.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

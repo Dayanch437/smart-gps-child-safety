@@ -1,6 +1,6 @@
 from datetime import datetime, time
 
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
@@ -298,6 +298,81 @@ class DemoSimulateStepView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         log, alerts = process_location_update(child=child, **serializer.validated_data)
+        return Response(
+            {
+                "location": LocationLogSerializer(log).data,
+                "triggered_alerts": AlertSerializer(alerts, many=True).data,
+            }
+        )
+
+
+def dashboard_page_view(request):
+    """Render the live OpenStreetMap web dashboard."""
+    return render(request, "tracker/dashboard.html")
+
+
+class DashboardDataView(APIView):
+    """Return live children, Safe Zones, route polylines, and alerts for the web map."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        children_qs = ChildProfile.objects.prefetch_related("safe_zones").all()
+        if request.user.is_authenticated and not request.user.is_staff:
+            children_qs = children_qs.filter(parent=request.user)
+
+        children_payload = []
+        for child in children_qs:
+            recent_route = list(
+                LocationLog.objects.filter(child=child)
+                .order_by("-recorded_at")[:50]
+                .values("latitude", "longitude", "recorded_at")
+            )
+            recent_route.reverse()
+            child_data = ChildProfileSerializer(child).data
+            child_data["safe_zones"] = SafeZoneSerializer(
+                child.safe_zones.filter(is_active=True), many=True
+            ).data
+            child_data["route"] = recent_route
+            children_payload.append(child_data)
+
+        alerts_qs = Alert.objects.select_related("child", "safe_zone").all()
+        if request.user.is_authenticated and not request.user.is_staff:
+            alerts_qs = alerts_qs.filter(child__parent=request.user)
+
+        return Response(
+            {
+                "children": children_payload,
+                "alerts": AlertSerializer(alerts_qs[:25], many=True).data,
+            }
+        )
+
+
+class DashboardSimulateView(APIView):
+    """Allow triggering demo GPS step / SOS from the web map dashboard."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, pk):
+        child = get_object_or_404(ChildProfile, pk=pk)
+        action = request.data.get("action", "move")
+        if action == "sos":
+            alert = trigger_sos_alert(
+                child=child,
+                latitude=child.last_latitude or 37.9601,
+                longitude=child.last_longitude or 58.3261,
+                note="Web Dashboard Demo SOS",
+            )
+            return Response({"alert": AlertSerializer(alert).data})
+
+        log, alerts = process_location_update(
+            child=child,
+            latitude=(child.last_latitude or 37.9601) + 0.00045,
+            longitude=(child.last_longitude or 58.3261) + 0.00045,
+            accuracy=7.5,
+            speed_kmh=4.5,
+            battery_level=child.battery_level if child.battery_level is not None else 82,
+        )
         return Response(
             {
                 "location": LocationLogSerializer(log).data,
