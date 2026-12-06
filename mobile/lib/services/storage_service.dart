@@ -11,8 +11,8 @@ class StorageService {
   static const _kChildName = 'child_name';
   static const _kParentName = 'parent_name';
 
-  // Default: 127.0.0.1 for iOS simulator/macOS; on Android Emulator use http://10.0.2.2:8000
-  static const defaultBaseUrl = 'http://127.0.0.1:8000';
+  // Default local Wi-Fi IP & port of the Django backend
+  static const defaultBaseUrl = 'http://192.168.1.5:8000';
 
   final SharedPreferences _prefs;
 

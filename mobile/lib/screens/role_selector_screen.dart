@@ -40,14 +40,14 @@ class _RoleSelectorScreenState extends State<RoleSelectorScreen> {
             TextField(
               controller: controller,
               decoration: const InputDecoration(
-                hintText: 'http://192.168.1.10:8000',
+                hintText: 'http://192.168.1.5:8000',
                 border: OutlineInputBorder(),
               ),
               keyboardType: TextInputType.url,
             ),
             const SizedBox(height: 8),
             Text(
-              'Android Emulator: http://10.0.2.2:8000\niOS / macOS: http://127.0.0.1:8000',
+              'Default Wi-Fi: http://192.168.1.5:8000\nAndroid Emulator: http://10.0.2.2:8000',
               style: Theme.of(ctx).textTheme.bodySmall,
             ),
           ],
