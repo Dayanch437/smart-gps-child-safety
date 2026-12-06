@@ -11,8 +11,8 @@ class StorageService {
   static const _kChildName = 'child_name';
   static const _kParentName = 'parent_name';
 
-  // Default local Wi-Fi IP & port of the Django backend
-  static const defaultBaseUrl = 'http://192.168.1.5:8000';
+  // Default backend server IP & port
+  static const defaultBaseUrl = 'http://95.85.127.251:8092';
 
   final SharedPreferences _prefs;
 
